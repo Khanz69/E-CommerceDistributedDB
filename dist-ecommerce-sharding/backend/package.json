@@ -1,0 +1,20 @@
+{
+  "name": "dist-ecommerce-backend",
+  "version": "1.0.0",
+  "description": "Backend E-Commerce berbasis PostgreSQL Sharding, Replikasi, Scatter-Gather, dan Saga Orchestration",
+  "type": "commonjs",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "seed": "node src/seed.js",
+    "seed:1": "node src/seed.js --shards=1",
+    "seed:2": "node src/seed.js --shards=2",
+    "seed:3": "node src/seed.js --shards=3"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "pg": "^8.13.1"
+  }
+}

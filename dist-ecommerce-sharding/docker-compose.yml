@@ -1,0 +1,100 @@
+services:
+  shard-1:
+    image: postgres:16-alpine
+    container_name: ecom-shard-1
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ecommerce}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "${SHARD_1_HOST_PORT:-5432}:5432"
+    volumes:
+      - shard1_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-ecommerce}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  shard-2:
+    image: postgres:16-alpine
+    container_name: ecom-shard-2
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ecommerce}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "${SHARD_2_HOST_PORT:-5433}:5432"
+    volumes:
+      - shard2_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-ecommerce}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  shard-3:
+    image: postgres:16-alpine
+    container_name: ecom-shard-3
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ecommerce}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "${SHARD_3_HOST_PORT:-5434}:5432"
+    volumes:
+      - shard3_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-ecommerce}"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ecom-backend
+    restart: unless-stopped
+    depends_on:
+      shard-1:
+        condition: service_healthy
+      shard-2:
+        condition: service_healthy
+      shard-3:
+        condition: service_healthy
+    environment:
+      PORT: ${PORT:-3000}
+      ACTIVE_SHARDS: ${ACTIVE_SHARDS:-3}
+      INVENTORY_SHARD_INDEX: ${INVENTORY_SHARD_INDEX:-0}
+      POSTGRES_DB: ${POSTGRES_DB:-ecommerce}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      SHARD_1_HOST: shard-1
+      SHARD_1_PORT: 5432
+      SHARD_2_HOST: shard-2
+      SHARD_2_PORT: 5432
+      SHARD_3_HOST: shard-3
+      SHARD_3_PORT: 5432
+      DB_POOL_MAX: ${DB_POOL_MAX:-20}
+      DB_CONNECT_TIMEOUT_MS: ${DB_CONNECT_TIMEOUT_MS:-2000}
+      DB_QUERY_TIMEOUT_MS: ${DB_QUERY_TIMEOUT_MS:-3000}
+      SCATTER_GATHER_MODE: ${SCATTER_GATHER_MODE:-best-effort}
+      AUTO_SEED: ${AUTO_SEED:-true}
+      SEED_CUSTOMERS: ${SEED_CUSTOMERS:-60}
+      SEED_ORDERS: ${SEED_ORDERS:-180}
+      ALLOW_ADMIN_ENDPOINTS: ${ALLOW_ADMIN_ENDPOINTS:-true}
+      ENABLE_REQUEST_LOG: ${ENABLE_REQUEST_LOG:-false}
+    ports:
+      - "${PORT:-3000}:3000"
+
+volumes:
+  shard1_data:
+  shard2_data:
+  shard3_data:

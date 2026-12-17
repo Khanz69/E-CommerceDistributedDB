@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dist-ECommerce — Distributed Database Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">DB</div>
+      <div>
+        <h1>Dist-ECommerce</h1>
+        <p>PostgreSQL Sharding • Full Replication • Scatter-Gather • Saga Orchestration</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="clusterBadge" class="pill pill-neutral">Memuat cluster...</span>
+      <button id="btnRefreshAll" class="btn btn-secondary">↻ Refresh Status</button>
+      <button id="btnReconcile" class="btn btn-outline">⇄ Rekonsiliasi Produk</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Cluster Nodes -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Status Cluster & Topologi Fragmentasi</h2>
+        <span id="topologyNote" class="muted"></span>
+      </div>
+      <div id="shardGrid" class="shard-grid"></div>
+    </section>
+
+    <!-- Tabs -->
+    <nav class="tabs">
+      <button class="tab active" data-tab="customers">Pelanggan (Single / Scatter-Gather)</button>
+      <button class="tab" data-tab="products">Katalog Produk (Replikasi)</button>
+      <button class="tab" data-tab="analytics">Agregasi Lintas Shard</button>
+      <button class="tab" data-tab="saga">Transaksi Saga & Log</button>
+    </nav>
+
+    <!-- Tab: Customers -->
+    <section id="tab-customers" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Single-Shard Lookup (<code>GET /customers/:id</code>)</h3>
+          <p class="muted small">Rute langsung menggunakan <code>customer_id % ACTIVE_SHARDS</code> (tanpa memindai shard lain).</p>
+          <div class="form-inline">
+            <input id="lookupId" type="number" min="1" value="7" placeholder="ID pelanggan (cth. 7)" />
+            <button id="btnLookupCustomer" class="btn btn-primary">Cari 1 Shard</button>
+          </div>
+          <div id="lookupMeta" class="meta-box"></div>
+          <pre id="lookupResult" class="code-box">Klik "Cari 1 Shard" untuk menguji lookup pelanggan.</pre>
+        </div>
+
+        <div class="card">
+          <h3>Tambah Pelanggan Baru (<code>POST /customers</code>)</h3>
+          <p class="muted small">Router otomatis menempatkan record ke shard yang sesuai hash ID.</p>
+          <form id="formCreateCustomer" class="form-stack">
+            <div class="form-row">
+              <input id="newCustId" type="number" min="61" value="61" required placeholder="ID (cth. 61)" />
+              <input id="newCustSegment" type="text" value="Silver" placeholder="Segment" />
+            </div>
+            <input id="newCustName" type="text" required placeholder="Nama lengkap" value="Andi Pratama" />
+            <div class="form-row">
+              <input id="newCustEmail" type="email" required placeholder="Email" value="andi.61@example.id" />
+              <input id="newCustCity" type="text" required placeholder="Kota" value="Sukabumi" />
+            </div>
+            <button type="submit" class="btn btn-primary">Simpan Pelanggan</button>
+          </form>
+          <div id="createCustResult" class="meta-box"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>Semua Pelanggan — Scatter-Gather (<code>GET /customers</code>)</h3>
+            <p class="muted small">Kueri paralel ke seluruh shard aktif lalu digabungkan di koordinator.</p>
+          </div>
+          <div class="controls-inline">
+            <select id="custScatterMode" class="select">
+              <option value="best-effort">best-effort (AP — parsial jika ada shard down)</option>
+              <option value="strict">strict (CP — error 503 jika ada shard down)</option>
+            </select>
+            <button id="btnLoadCustomers" class="btn btn-primary">Muat Scatter-Gather</button>
+          </div>
+        </div>
+        <div id="custMeta" class="meta-box"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Nama</th>
+                <th>Email</th>
+                <th>Kota</th>
+                <th>Segment</th>
+                <th>Shard Asal</th>
+              </tr>
+            </thead>
+            <tbody id="custTableBody">
+              <tr><td colspan="6" class="muted center">Belum dimuat.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab: Products -->
+    <section id="tab-products" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>Katalog Produk Ter-replikasi (<code>GET /products</code>)</h3>
+            <p class="muted small">Dibaca secara round-robin dari salah satu shard sehat dengan failover otomatis (AP/EL).</p>
+          </div>
+          <button id="btnLoadProducts" class="btn btn-primary">↻ Muat dari Replika Berikutnya</button>
+        </div>
+        <div id="prodMeta" class="meta-box"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>SKU</th>
+                <th>Nama Produk</th>
+                <th>Kategori</th>
+                <th>Harga</th>
+                <th>Stok</th>
+                <th>Versi</th>
+              </tr>
+            </thead>
+            <tbody id="prodTableBody">
+              <tr><td colspan="7" class="muted center">Belum dimuat.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab: Analytics -->
+    <section id="tab-analytics" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3>Agregasi Lintas Shard (<code>GET /analytics/summary</code>)</h3>
+            <p class="muted small">Menjalankan <code>COUNT</code>, <code>SUM</code>, <code>MIN</code>, <code>MAX</code> & <code>GROUP BY city</code> secara paralel di tiap shard lalu reduksi di koordinator.</p>
+          </div>
+          <div class="controls-inline">
+            <select id="aggMode" class="select">
+              <option value="best-effort">best-effort (AP)</option>
+              <option value="strict">strict (CP)</option>
+            </select>
+            <button id="btnLoadAnalytics" class="btn btn-primary">Hitung Agregasi</button>
+          </div>
+        </div>
+        <div id="aggMeta" class="meta-box"></div>
+        <div id="kpiGrid" class="kpi-grid"></div>
+        <div class="grid-2 mt">
+          <div>
+            <h4>Distribusi per Shard</h4>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Shard</th><th>Status</th><th>Pelanggan</th><th>Order</th><th>Unit</th><th>Omzet</th></tr>
+                </thead>
+                <tbody id="aggShardBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div>
+            <h4>Top Kota (Agregasi Global)</h4>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Kota</th><th>Total Order</th><th>Total Omzet</th></tr>
+                </thead>
+                <tbody id="aggCityBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab: Saga -->
+    <section id="tab-saga" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Buat Pesanan — Saga Orchestration (<code>POST /orders</code>)</h3>
+          <p class="muted small">
+            Langkah 1 memotong stok di shard otoritatif (<code>shard-1</code>).
+            Langkah 2 menyimpan order di shard pelanggan. Jika gagal, stok otomatis dikembalikan.
+          </p>
+          <form id="formCreateOrder" class="form-stack">
+            <div class="form-row">
+              <label>Customer ID
+                <input id="orderCustId" type="number" min="1" value="7" required />
+              </label>
+              <label>Product ID
+                <input id="orderProdId" type="number" min="1" value="1" required />
+              </label>
+              <label>Qty
+                <input id="orderQty" type="number" min="1" value="2" required />
+              </label>
+            </div>
+            <label class="checkbox-row">
+              <input id="orderForceFail" type="checkbox" />
+              <span>Simulasikan kegagalan Langkah 2 (<code>forceFail: true</code>) untuk menguji kompensasi Saga</span>
+            </label>
+            <button type="submit" class="btn btn-primary">Jalankan Transaksi Saga</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Hasil Eksekusi Saga Terakhir</h3>
+          <div id="sagaMeta" class="meta-box"></div>
+          <pre id="sagaResult" class="code-box">Belum ada transaksi dijalankan dari UI.</pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Riwayat Audit Saga (<code>GET /sagas</code>)</h3>
+          <button id="btnLoadSagas" class="btn btn-secondary">↻ Muat Log Saga</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Saga ID</th>
+                <th>Status</th>
+                <th>Cust → Shard</th>
+                <th>Prod / Qty</th>
+                <th>Inv Shard</th>
+                <th>Keterangan</th>
+              </tr>
+            </thead>
+            <tbody id="sagaLogBody">
+              <tr><td colspan="6" class="muted center">Belum ada log Saga.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
